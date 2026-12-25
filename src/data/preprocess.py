@@ -49,6 +49,20 @@ def ink_from_image(image: Image.Image) -> np.ndarray:
     return ink / peak
 
 
+def steady_path(stroke: np.ndarray, extent: float) -> np.ndarray:
+    """Evenly spaced points, lightly averaged: removes what is left of the shaking."""
+    lengths = np.hypot(*np.diff(stroke, axis=0).T)
+    along = np.concatenate([[0], np.cumsum(lengths)])
+    step = extent / 60
+    if along[-1] < 4 * step:
+        return stroke
+    at = np.linspace(0, along[-1], int(along[-1] / step) + 1)
+    even = np.stack([np.interp(at, along, stroke[:, k]) for k in (0, 1)], 1)
+    padded = np.pad(even, ((2, 2), (0, 0)), "edge")
+    weights = np.array([1, 4, 6, 4, 1]) / 16
+    return np.stack([np.convolve(padded[:, k], weights, "valid") for k in (0, 1)], 1)
+
+
 def render_strokes(strokes: list[list[tuple[float, float]]], canvas: int = 224) -> np.ndarray:
     """Draw finger strokes with a pen width close to EMNIST handwriting."""
     points = np.array([p for stroke in strokes for p in stroke], np.float32)
@@ -62,7 +76,8 @@ def render_strokes(strokes: list[list[tuple[float, float]]], canvas: int = 224) 
     draw = ImageDraw.Draw(image)
     r = pen / 2
     for stroke in strokes:
-        path = [tuple((np.array(p) - low) * scale + pen) for p in stroke]
+        smooth = steady_path(np.array(stroke, np.float32), extent)
+        path = [tuple(p) for p in (smooth - low) * scale + pen]
         if len(path) > 1:
             draw.line(path, fill=255, width=pen, joint="curve")
         for x, y in path:

@@ -17,11 +17,12 @@ import onnxruntime as ort
 import torch
 from sklearn.metrics import confusion_matrix, f1_score
 
-from src.data.dataset import ROOT, load
+from src.data.dataset import ROOT, load, load_air_style
 from src.data.preprocess import CLASSES, class_mask, normalize, render_strokes
 from src.models.architecture import MODELS
 
 AIR = ROOT / "data/air"
+TRAINED = [m + style for m in MODELS for style in ("_noaug", "", "_air")]
 ARCHITECTURES = {
     "cnn": "CNN, 4 couches de convolution",
     "vit": "Vision Transformer, patchs 4x4, 6 blocs, 4 têtes",
@@ -42,6 +43,12 @@ def logits_of(model, x) -> np.ndarray:
     out = torch.cat([model(b.to(device))[0].cpu() for b in x.split(1000)]).numpy()
     model.cpu()
     return out
+
+
+def vote(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Log of the average probability of two models, as in the API ('both')."""
+    p = [np.exp(x - x.max(1, keepdims=True)) for x in (a, b)]
+    return np.log(sum(x / x.sum(1, keepdims=True) for x in p) / 2 + 1e-12)
 
 
 def score(logits: np.ndarray, y: np.ndarray) -> dict[str, float]:
@@ -114,47 +121,54 @@ def main():
     split = "test" if final else "val"
     x, y = load(split)
     y = y.numpy()
-    report = {}
-    for name in ("cnn", "cnn_noaug", "vit", "vit_noaug"):
-        if not (ROOT / f"models/{name}.pt").exists():
-            continue
+    # Three kinds of images: paper, simulated finger strokes, real recordings.
+    sets = {split: (x, y), f"{split}_air_style": (load_air_style(split)[0].float() / 255, y)}
+    for kind in ("smooth", "raw"):
+        if final and (air := air_set(kind)) is not None:
+            sets[f"air_{kind}"] = air
+
+    report, logits = {}, {}
+    for name in TRAINED:
+        if (ROOT / f"models/{name}.pt").exists():
+            model = restore(name)
+            logits[name] = {key: logits_of(model, data[0]) for key, data in sets.items()}
+            report[name] = {key: score(logits[name][key], data[1]) for key, data in sets.items()}
+
+    # The app serves the version trained on finger strokes, once it exists.
+    served = {m: next(n for n in (m + "_air", m) if n in report) for m in MODELS}
+    logits["both"] = {
+        key: vote(logits[served["cnn"]][key], logits[served["vit"]][key]) for key in sets
+    }
+    report["both"] = {key: score(logits["both"][key], data[1]) for key, data in sets.items()}
+    for name in (*served.values(), "both"):
+        for key, data in sets.items():
+            if key != "air_raw":
+                confusion(logits[name][key], data[1], f"{name}_{key}")
+    for m, name in served.items():
         model = restore(name)
-        logits = logits_of(model, x)
-        report[name] = {split: score(logits, y)}
-        for kind in ("smooth", "raw") if final else ():
-            if (air := air_set(kind)) is not None:
-                air_logits = logits_of(model, air[0])
-                report[name][f"air_{kind}"] = score(air_logits, air[1]) | {"samples": len(air[1])}
-                if kind == "smooth":
-                    confusion(air_logits, air[1], f"{name}_air")
-        if name in MODELS:
-            confusion(logits, y, f"{name}_{split}")
-            report[name] |= export(name, model, x)
-            report[name]["parameters"] = sum(q.numel() for q in model.parameters())
+        report[name] |= export(m, model, x)
+        report[name]["parameters"] = sum(q.numel() for q in model.parameters())
+    if final and "air_smooth" in sets:
+        report["air_recordings"] = len(sets["air_smooth"][1])
     (ROOT / f"results/metrics_{split}.json").write_text(json.dumps(report, indent=2), "utf-8")
     print(json.dumps(report, indent=2))
 
-    served = [n for n in MODELS if n in report]
-    quality = lambda n: {  # noqa: E731
-        f"{part}_{k}": v
-        for part, values in report[n].items() if isinstance(values, dict)
-        for k, v in values.items()
-    }  # fmt: skip
-    # The default is chosen on validation, never on the test set.
-    validation = {n: torch.load(ROOT / f"models/{n}.pt", weights_only=True)["val"] for n in served}
     metadata = {
-        "default": max(validation, key=validation.get),
+        "default": "both",
         "models": [
             {
-                "name": n,
-                "architecture": ARCHITECTURES[n],
-                "parameters": report[n]["parameters"],
-                "metrics": quality(n),
+                "name": m,
+                "architecture": ARCHITECTURES[m],
+                "parameters": report[name]["parameters"],
+                "metrics": {
+                    f"{key}_{k}": v for key in sets for k, v in report[name][key].items()
+                },
             }
-            for n in served
+            for m, name in served.items()
         ],
     }
-    (ROOT / "models/metadata.json").write_text(json.dumps(metadata, indent=2, ensure_ascii=False), "utf-8")
+    text = json.dumps(metadata, indent=2, ensure_ascii=False)
+    (ROOT / "models/metadata.json").write_text(text, "utf-8")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createStore } from '../lib/store'
 import { useWriter } from '../lib/useWriter'
 import { saveRecording } from '../services/api'
 import HandTracker from './HandTracker'
@@ -12,11 +13,11 @@ export default function RecordPage() {
   const [writer, setWriter] = useState('')
   const [index, setIndex] = useState(0)
   const [sample, setSample] = useState(null)
-  const [cursor, setCursor] = useState(null)
+  const [cursor] = useState(() => createStore(null))
   const [notice, setNotice] = useState('')
   const label = PLAN[index]
   const ready = /^[\w-]{1,20}$/.test(writer)
-  const { strokes, pen, lift } = useWriter({
+  const { ink, pen, lift } = useWriter({
     pause: 1000,
     onDone: (smooth, raw) => setSample({ smooth, raw }),
   })
@@ -37,8 +38,8 @@ export default function RecordPage() {
   return (
     <main className="mx-auto grid max-w-[1500px] gap-6 p-4 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] lg:p-6">
       <Whiteboard
-        items={[]}
-        strokes={sample?.smooth ?? strokes}
+        items={sample ? [{ id: 'sample', kind: 'ink', strokes: sample.smooth, color: '#1f4fd8' }] : []}
+        ink={ink}
         {...{ pending: [], live: [], color: '#1f4fd8', cursor }}
         onPen={write}
         onLift={lift}
@@ -77,10 +78,10 @@ export default function RecordPage() {
         )}
         {notice && <p role="alert" className="font-bold">{notice}</p>}
         <HandTracker
-          onFrame={({ gesture, point, raw }) => {
-            setCursor(point && { point, gesture })
-            if (gesture === 'write' && point) write(point, raw)
-            else lift()
+          onFrame={({ gesture, points, cursor: point }) => {
+            cursor.set(point && { point, gesture })
+            if (gesture !== 'write') lift()
+            points.forEach((p) => write(...p))
           }}
         />
         <p>Seuls les tracés sont enregistrés, jamais la vidéo.</p>

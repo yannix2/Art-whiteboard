@@ -1,4 +1,8 @@
-"""EMNIST Balanced, reduced to 0-9 and A-Z, with a stratified validation split."""
+"""EMNIST Balanced as 36 characters (0-9, A-Z), with a stratified validation split.
+
+EMNIST Balanced has 47 classes: 11 small letters (a b d e f g h n q r t) are kept
+apart from their capitals. We merge them, so that "e" and "E" are both read as E.
+"""
 
 import gzip
 import zipfile
@@ -25,8 +29,8 @@ def raw_split(split: str) -> tuple[np.ndarray, np.ndarray]:
     """Original images (upright) and labels for `train` or `test`."""
     images = _read(f"{split}-images-idx3-ubyte", 16).reshape(-1, 28, 28)
     labels = _read(f"{split}-labels-idx1-ubyte", 8)
-    keep = labels < len(CLASSES)  # 36-46 are extra lowercase classes
-    return images[keep].transpose(0, 2, 1), labels[keep]  # stored transposed
+    capital = np.array([*range(len(CLASSES)), *(CLASSES.index(c) for c in "ABDEFGHNQRT")])
+    return images.transpose(0, 2, 1), capital[labels].astype(np.uint8)  # stored transposed
 
 
 def _prepared(split: str) -> tuple[np.ndarray, np.ndarray]:
@@ -53,6 +57,24 @@ def load(split: str, device: str = "cpu") -> tuple[torch.Tensor, torch.Tensor]:
         x, y = x[chosen], y[chosen]
     images = torch.from_numpy(x.copy()).to(device).float().div_(255).unsqueeze(1)
     return images, torch.from_numpy(y.astype(np.int64)).to(device)
+
+
+def load_air_style(split: str, device: str = "cpu") -> torch.Tensor:
+    """The images of `load(split)`, same order, redrawn as finger strokes."""
+    path = CACHE / f"air_style_{split}.npy"
+    if not path.exists():
+        raise FileNotFoundError("Run first: python -m src.data.air_style")
+    data = torch.from_numpy(np.load(path)).to(device)  # copies, N, 28, 28
+    return data.unsqueeze(2)  # still uint8: divide a batch by 255 when using it
+
+
+def load_handwriting(device: str = "cpu") -> tuple[torch.Tensor, torch.Tensor]:
+    """Local writing styles, see src/data/handwriting.py. Images stay uint8."""
+    data = np.load(CACHE / "handwriting.npz")
+    return (
+        torch.from_numpy(data["x"]).to(device).unsqueeze(1),
+        torch.from_numpy(data["y"].astype(np.int64)).to(device),
+    )
 
 
 def augment(x: torch.Tensor) -> torch.Tensor:

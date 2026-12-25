@@ -26,7 +26,7 @@ export default function ScoreBars({ result, chosen, onChoose }) {
         ))}
       </ul>
       <p className="mt-2 text-quiet">
-        Modèle {result.model.toUpperCase()} : {result.inference_ms.toFixed(1)} ms. Aller-retour :{' '}
+        Calcul {{ both: 'CNN + ViT', cnn: 'CNN', vit: 'ViT' }[result.model]} : {result.inference_ms.toFixed(1)} ms. Aller-retour :{' '}
         {Math.round(result.client_ms)} ms.
       </p>
     </>

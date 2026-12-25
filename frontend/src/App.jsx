@@ -12,7 +12,7 @@ function HomePage() {
   const [notice, setNotice] = useState('')
   const [text, setText] = useState([])
   const count = useRef(0)
-  const { strokes, pen, lift } = useWriter({
+  const { ink, pen, lift } = useWriter({
     pause: 700,
     onDone: async (s) => {
       try {
@@ -48,7 +48,7 @@ function HomePage() {
       <p className="mt-10 mb-3">Essayez ici à la souris : tracez une lettre ou un chiffre.</p>
       <Whiteboard
         items={text}
-        strokes={strokes}
+        ink={ink}
         {...{ pending: [], live: [], color: '#1f4fd8', cursor: null }}
         onPen={(p) => pen(p)}
         onLift={lift}

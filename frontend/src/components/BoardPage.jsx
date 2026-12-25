@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createStore } from '../lib/store'
 import { useCaret } from '../lib/useCaret'
 import { useRoom } from '../lib/useRoom'
 import { bounds, useWriter } from '../lib/useWriter'
@@ -33,7 +34,7 @@ const Choice = ({ label, options, value, onChange }) => (
 export default function BoardPage({ roomId }) {
   const { items, live, people, online, send } = useRoom(roomId)
   const [mode, setMode] = useState('letters')
-  const [model, setModel] = useState('cnn')
+  const [model, setModel] = useState('both')
   const [color, setColor] = useState('#1f4fd8')
   const [inLine, setInLine] = useState(true)
   const [pause, setPause] = useState(800)
@@ -41,7 +42,7 @@ export default function BoardPage({ roomId }) {
   const [result, setResult] = useState(null) // last prediction, with its item id
   const [heat, setHeat] = useState(null)
   const [pending, setPending] = useState([])
-  const [cursor, setCursor] = useState(null)
+  const [cursor] = useState(() => createStore(null))
   const [notice, setNotice] = useState('')
   const [copied, setCopied] = useState(false)
   const stage = useRef(null)
@@ -87,14 +88,18 @@ export default function BoardPage({ roomId }) {
       send({ type: 'live', strokes: [] })
     },
   })
-  const { strokes, pen, lift } = writer
+  const { ink, pen, lift } = writer
 
   // Others see the stroke while it is being written.
-  useEffect(() => {
-    if (!strokes.length || performance.now() - lastLive.current < 60) return
-    lastLive.current = performance.now()
-    send({ type: 'live', strokes: strokes.slice(0, 50) })
-  }, [strokes, send])
+  useEffect(
+    () =>
+      ink.subscribe(() => {
+        if (!ink.get().length || performance.now() - lastLive.current < 60) return
+        lastLive.current = performance.now()
+        send({ type: 'live', strokes: ink.get() })
+      }),
+    [ink, send],
+  )
 
   useEffect(() => {
     const onKey = (e) => {
@@ -108,10 +113,10 @@ export default function BoardPage({ roomId }) {
     return () => removeEventListener('keydown', onKey)
   }, [space, newLine, undo])
 
-  const onFrame = ({ gesture, point, raw }) => {
-    setCursor(point && { point, gesture })
-    if (gesture === 'write' && point) pen(point, raw)
-    else lift()
+  const onFrame = ({ gesture, points, cursor: point }) => {
+    cursor.set(point && { point, gesture })
+    if (gesture !== 'write') lift()
+    points.forEach((p) => pen(...p))
     // Commands need a gesture held for a moment, and run once per gesture.
     const now = performance.now()
     if (gesture !== held.current.gesture) held.current = { gesture, since: now }
@@ -168,7 +173,7 @@ export default function BoardPage({ roomId }) {
 
         <Whiteboard
           ref={stage}
-          {...{ items, strokes, pending, live, color, cursor }}
+          {...{ items, ink, pending, live, color, cursor }}
           caret={inLine && mode !== 'ink' ? caret : null}
           onPen={pen}
           onLift={lift}
@@ -216,7 +221,7 @@ export default function BoardPage({ roomId }) {
           value={inLine ? 'line' : 'here'}
           onChange={(v) => setInLine(v === 'line')}
         />
-        <Choice label="Modèle" options={{ cnn: 'CNN', vit: 'ViT' }} value={model} onChange={setModel} />
+        <Choice label="Modèle" options={{ both: 'Les deux', cnn: 'CNN', vit: 'ViT' }} value={model} onChange={setModel} />
         <label className="block">
           <b>Pause avant lecture</b> : {(pause / 1000).toFixed(1)} s
           <input

@@ -57,7 +57,7 @@ app = FastAPI(
 
 def ready(request: Request, model: str | None = None) -> Recognizer:
     recognizer = request.app.state.recognizer
-    if not recognizer.sessions or (model and model not in recognizer.sessions):
+    if not recognizer.sessions or not recognizer.has(model):
         raise HTTPException(503, "The model is not loaded")
     return recognizer
 

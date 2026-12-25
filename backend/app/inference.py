@@ -31,17 +31,25 @@ class Recognizer:
     @property
     def default(self) -> str:
         chosen = self.metadata.get("default")
-        return chosen if chosen in self.sessions else next(iter(self.sessions), "")
+        return chosen if chosen and self.has(chosen) else next(iter(self.sessions), "")
+
+    def has(self, model: str | None) -> bool:
+        needed = NAMES if model == "both" else [model] if model else []
+        return all(name in self.sessions for name in needed)
 
     def _run(self, ink: np.ndarray, mode: str, model: str | None):
-        name = model or self.default
+        """With "both", the two models vote: their probabilities are averaged."""
+        model = model or self.default
         character = normalize(ink)
         start = time.perf_counter()
-        logits, maps = self.sessions[name].run(None, {"image": character[None, None]})
+        votes = []
+        for name in NAMES if model == "both" else [model]:
+            logits, maps = self.sessions[name].run(None, {"image": character[None, None]})
+            scores = np.where(class_mask(mode), logits[0], -np.inf)
+            scores = np.exp(scores - scores.max())
+            votes.append(scores / scores.sum())
         elapsed = (time.perf_counter() - start) * 1000
-        scores = np.where(class_mask(mode), logits[0], -np.inf)
-        scores = np.exp(scores - scores.max())
-        return name, character, scores / scores.sum(), maps[0], elapsed
+        return model, character, np.mean(votes, axis=0), maps[0], elapsed
 
     def predict(self, ink: np.ndarray, mode: str = "auto", model: str | None = None) -> Prediction:
         name, _, p, _, elapsed = self._run(ink, mode, model)

@@ -34,7 +34,7 @@ def test_health_and_metadata(client):
     assert len(client.get("/model/metadata").json()["classes"]) == 36
 
 
-@pytest.mark.parametrize("model", ["cnn", "vit"])
+@pytest.mark.parametrize("model", ["cnn", "vit", "both"])
 @pytest.mark.parametrize("colours", [(0, 255), (255, 0)])
 def test_predict_reads_a_seven_in_both_polarities(client, model, colours):
     files = png(ink=colours[0], paper=colours[1])
@@ -42,7 +42,7 @@ def test_predict_reads_a_seven_in_both_polarities(client, model, colours):
     assert r.status_code == 200 and r.json()["label"] == "7"
 
 
-@pytest.mark.parametrize("model", ["cnn", "vit"])
+@pytest.mark.parametrize("model", ["cnn", "vit", "both"])
 def test_strokes_and_modes(client, model):
     body = {"strokes": SEVEN, "model": model}
     digits = client.post("/predict/strokes", json={**body, "mode": "digits"}).json()
@@ -51,7 +51,7 @@ def test_strokes_and_modes(client, model):
     assert all(s["label"].isalpha() for s in letters["scores"])
 
 
-@pytest.mark.parametrize("model", ["cnn", "vit"])
+@pytest.mark.parametrize("model", ["cnn", "vit", "both"])
 def test_visualize_returns_a_png(client, model):
     r = client.post("/predict/visualize", params={"model": model}, files=png())
     assert r.headers["content-type"] == "image/png"

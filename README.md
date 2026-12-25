@@ -37,8 +37,10 @@ Ouvrir http://localhost:8000 (documentation de l'API : http://localhost:8000/doc
 uv pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
 uv pip install -r requirements-train.txt
 # Placer gzip.zip (https://www.nist.gov/itl/products-and-services/emnist-dataset) dans data/EMNIST/raw/
-python -m src.models.train --model cnn
-python -m src.models.train --model vit --epochs 40 --lr 1e-3
+# Placer des polices d'écriture libres (Google Fonts, licence OFL) au format .ttf dans data/fonts/
+OPENBLAS_NUM_THREADS=1 python -m src.data.air_style   # tracés au doigt simulés, environ 6 minutes
+python -m src.models.train --model cnn --air
+python -m src.models.train --model vit --air --epochs 40 --lr 1e-3
 python -m src.models.evaluate          # validation, export ONNX
 python -m src.models.evaluate --final  # test EMNIST et tracés en l'air
 ```
