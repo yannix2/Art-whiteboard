@@ -1,0 +1,48 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  --color-wall: #cfd8e3;
+  --color-enamel: #fbfdff;
+  --color-ink: #1d2a44;
+  --color-quiet: #51607a;
+  --color-metal: #a9b5c4;
+  --color-marker: #1f4fd8;
+}
+
+body {
+  margin: 0;
+  background: var(--color-wall);
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-marker);
+  outline-offset: 2px;
+}
+
+/* The pen tray: the aluminium rail under a real whiteboard. */
+.tray {
+  background: linear-gradient(#e9eef4, #b9c4d2 55%, #93a1b4);
+  border-radius: 0 0 10px 10px;
+}
+
+.marker {
+  width: 20px;
+  height: 52px;
+  border-radius: 5px 5px 3px 3px;
+  background: linear-gradient(var(--pen) 38%, #fff 38% 88%, var(--pen) 88%);
+  box-shadow: inset -4px 0 5px rgb(0 0 0 / 0.16);
+  transform: translateY(6px);
+  transition: transform 0.15s;
+}
+
+.marker[aria-checked='true'] {
+  transform: translateY(-14px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

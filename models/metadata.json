@@ -1,0 +1,15 @@
+{
+  "default": "cnn",
+  "models": [
+    {
+      "name": "cnn",
+      "architecture": "CNN, 4 couches de convolution",
+      "parameters": 397572,
+      "metrics": {
+        "val_accuracy": 0.8868,
+        "val_macro_f1": 0.8859,
+        "val_accuracy_with_mode": 0.9528
+      }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+onnx
+onnxscript
+scikit-learn
+matplotlib
+pytest
+httpx

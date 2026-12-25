@@ -1,0 +1,13 @@
+{
+  "cnn": {
+    "val": {
+      "accuracy": 0.8868,
+      "macro_f1": 0.8859,
+      "accuracy_with_mode": 0.9528
+    },
+    "onnx_ms_median": 0.88,
+    "onnx_mb": 1.61,
+    "onnx_max_gap": 1e-05,
+    "parameters": 397572
+  }
+}
